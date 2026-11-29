@@ -78,6 +78,86 @@ class BookService {
     return Book.fromJson(data);
   }
 
+  /// Simpan perubahan pada [lama] dan kembalikan baris terbarunya.
+  /// [coverUrl] selalu ditulis; null berarti sampulnya dihapus.
+  Future<Book> updateBook({
+    required Book lama,
+    required String judul,
+    required String penulis,
+    required int totalHalaman,
+    required int halamanTerakhir,
+    required String status,
+    required String? coverUrl,
+  }) async {
+    try {
+      final baris = <String, dynamic>{
+        'judul': judul.trim(),
+        'penulis': penulis.trim(),
+        'total_halaman': totalHalaman,
+        'halaman_terakhir': halamanTerakhir,
+        'status': status,
+        'cover_url': coverUrl,
+      };
+
+      // tanggal_selesai hanya berubah saat buku masuk atau keluar dari Selesai.
+      final jadiSelesai = status == 'selesai';
+      if (jadiSelesai == (lama.status == 'selesai')) {
+        return await _update(lama.id, baris);
+      }
+      try {
+        return await _update(lama.id, {
+          ...baris,
+          'tanggal_selesai': jadiSelesai
+              ? DateTime.now().toUtc().toIso8601String()
+              : null,
+        });
+      } on PostgrestException catch (e) {
+        if (e.code != 'PGRST204') rethrow; // PGRST204 = kolom tidak ditemukan
+        return await _update(lama.id, baris);
+      }
+    } catch (e) {
+      final pesan = ServiceException.from(e).message;
+      throw ServiceException(
+        pesan == 'Gagal memuat data, coba lagi'
+            ? 'Gagal menyimpan perubahan, coba lagi'
+            : pesan,
+      );
+    }
+  }
+
+  Future<Book> _update(String id, Map<String, dynamic> baris) async {
+    final data = await _client
+        .from('books')
+        .update(baris)
+        .eq('id', id)
+        .select()
+        .single();
+    return Book.fromJson(data);
+  }
+
+  /// Hapus buku. Riwayat sesi dan catatannya ikut terhapus oleh database
+  /// (`on delete cascade`).
+  Future<void> deleteBook(String bookId) async {
+    try {
+      final terhapus = await _client
+          .from('books')
+          .delete()
+          .eq('id', bookId)
+          .select('id');
+      // RLS tidak melempar error jika tidak ada baris yang boleh dihapus.
+      if (terhapus.isEmpty) {
+        throw const ServiceException('Buku tidak ditemukan atau sudah dihapus');
+      }
+    } catch (e) {
+      final pesan = ServiceException.from(e).message;
+      throw ServiceException(
+        pesan == 'Gagal memuat data, coba lagi'
+            ? 'Gagal menghapus buku, coba lagi'
+            : pesan,
+      );
+    }
+  }
+
   /// Unggah foto sampul ke Storage (bucket `covers`) dan kembalikan tautan
   /// publiknya. Memakai bytes (bukan File) supaya jalan di web dan Android.
   /// [ext] adalah ekstensi file tanpa titik, mis. `jpg`.
@@ -147,6 +227,7 @@ class BookService {
       throw ServiceException.from(e);
     }
   }
+
   Future<Book> getBookById(String bookId) async {
     try {
       final data = await _client
