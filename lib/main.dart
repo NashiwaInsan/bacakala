@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -15,6 +16,9 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Kunci ke portrait (berlaku di HP asli; di web tidak berpengaruh).
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
   // 1. Muat file .env (berisi URL dan kunci Supabase)
   // 2. Hubungkan ke Supabase
@@ -38,17 +42,32 @@ class BacakalaApp extends StatelessWidget {
   final String? errorSetup;
   const BacakalaApp({super.key, this.errorSetup});
 
+  Widget _halamanAwal() => errorSetup != null
+      ? _SetupErrorPage(pesan: errorSetup!)
+      : const SplashScreen();
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Bacakala',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      // Jika .env belum diisi, tampilkan petunjuk (bukan crash)
-      home: errorSetup != null
-          ? _SetupErrorPage(pesan: errorSetup!)
-          : const SplashScreen(),
+      // Warna aplikasi di web (theme-color top bar browser/simulator).
+      color: AppColors.primary,
+      // Selalu mulai dari halaman awal (Splash), apa pun URL-nya. Tanpa ini,
+      // membuka /#/home di web membuat HomeScreen dari URL DAN Splash membuka
+      // /home lagi, sehingga ada dua Beranda.
+      // (Flutter tidak mengizinkan `home` bersama onGenerateInitialRoutes,
+      // jadi halaman awal didaftarkan sebagai route '/'.)
+      onGenerateInitialRoutes: (_) => [
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: Navigator.defaultRouteName),
+          builder: (_) => _halamanAwal(),
+        ),
+      ],
       routes: {
+        // Jika .env belum diisi, tampilkan petunjuk (bukan crash)
+        Navigator.defaultRouteName: (_) => _halamanAwal(),
         '/login': (_) => const LoginScreen(),
         '/register': (_) => const RegisterScreen(),
         '/home': (_) => const HomeScreen(),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../utils/layout.dart';
 
 /// Navigasi bawah: Beranda, Rak, Klub, Statistik, Profil.
 ///
@@ -30,6 +31,15 @@ class BottomNavBar extends StatelessWidget {
 
   static const _routes = ['/home', '/rak', '/klub', '/statistik', '/profile'];
 
+  /// HP berbentuk "klasik" (rasio tinggi/lebar < 1.9, mis. iPhone SE 667/375)
+  /// tidak punya garis home, jadi cukup 8. HP layar penuh (iPhone 14, S20)
+  /// minimum 20. Tidak bisa dari inset karena di simulator web insetnya 0.
+  static double _jarakBawahMin(BuildContext context) {
+    final ukuran = MediaQuery.sizeOf(context);
+    if (ukuran.width <= 0) return 20;
+    return ukuran.height / ukuran.width < 1.9 ? 8 : 20;
+  }
+
   void _handleTap(BuildContext context, int i) {
     if (i == currentIndex) return;
 
@@ -48,15 +58,27 @@ class BottomNavBar extends StatelessWidget {
         color: AppColors.card,
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
+      // Jarak bawah = nilai terbesar antara inset perangkat dan minimum,
+      // supaya label tidak tertutup garis home (mis. di simulator web yang
+      // insetnya 0) tanpa menjadi dobel di iPhone asli.
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
-          child: Row(
-            children: [
-              for (var i = 0; i < _item.length; i++)
-                Expanded(child: _buildItem(context, i)),
-            ],
+        minimum: EdgeInsets.only(bottom: _jarakBawahMin(context)),
+        // Di layar lebar (tablet/browser) item tetap di tengah selebar
+        // konten Beranda; latar putih tetap penuh.
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: Tata.lebarMaksKonten),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+              child: Row(
+                children: [
+                  for (var i = 0; i < _item.length; i++)
+                    Expanded(child: _buildItem(context, i)),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -73,7 +95,8 @@ class BottomNavBar extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Pil hijau muda di belakang ikon untuk item aktif
+          // Pil hijau muda di belakang ikon untuk item aktif. Lebar 64
+          // otomatis menyempit kalau slot item lebih kecil (layar sempit).
           Container(
             width: 64,
             height: 34,
@@ -84,9 +107,16 @@ class BottomNavBar extends StatelessWidget {
             child: Icon(_item[i].$2, size: 26, color: warna),
           ),
           const SizedBox(height: 4),
-          Text(
-            _item[i].$1,
-            style: aktif ? AppText.navActive : AppText.navInactive,
+          // Label tidak boleh pindah baris atau terpotong: mengecil sedikit
+          // kalau slotnya terlalu sempit (mis. "Statistik" di lebar 280).
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              _item[i].$1,
+              maxLines: 1,
+              softWrap: false,
+              style: aktif ? AppText.navActive : AppText.navInactive,
+            ),
           ),
         ],
       ),

@@ -1,3 +1,5 @@
+import '../utils/text_format.dart';
+
 /// Data profil pengguna (tabel `profiles`).
 class Profile {
   final String id;
@@ -35,9 +37,10 @@ class Profile {
     'avatar_url': avatarUrl,
   };
 
-  /// Nama depan, mis. "Rani Ayuningtyas" -> "Rani".
+  /// Nama depan untuk tampilan, dikapitalisasi.
+  /// Mis. "rani ayuningtyas" -> "Rani". Nama kosong -> "".
   String get namaDepan {
-    final bagian = nama.trim().split(RegExp(r'\s+'));
-    return bagian.first;
+    final rapi = kapitalisasiNama(nama);
+    return rapi.isEmpty ? '' : rapi.split(' ').first;
   }
 }

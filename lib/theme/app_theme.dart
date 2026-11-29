@@ -84,7 +84,10 @@ class AppText {
   static TextStyle get display =>
       _serif(29, AppColors.textPrimary, height: 1.35);
   static TextStyle get homeTitle =>
-      _serif(27, AppColors.textPrimary, height: 1.22);
+      _serif(25, AppColors.textPrimary, height: 1.22);
+  /// Judul Beranda di layar pendek (mis. iPhone SE).
+  static TextStyle get homeTitleCompact =>
+      _serif(23, AppColors.textPrimary, height: 1.22);
   static TextStyle get bookTitle =>
       _serif(19, AppColors.textPrimary, height: 1.35);
   static TextStyle get bigNumberGreen =>
