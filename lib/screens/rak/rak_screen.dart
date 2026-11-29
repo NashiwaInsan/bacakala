@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/book.dart';
@@ -46,6 +48,8 @@ class _RakScreenState extends State<RakScreen> {
   int _tab = 1; // default: Sedang dibaca
   String _kataCari = '';
   UrutanBuku _urutan = UrutanBuku.terbaru;
+  Map<String, int> _posisiLama = {};
+  int _sortAnimKey = 0;
 
   @override
   void initState() {
@@ -60,6 +64,7 @@ class _RakScreenState extends State<RakScreen> {
   }
 
   Future<void> _load() async {
+    _posisiLama.clear();
     setState(() {
       _loading = true;
       _error = null;
@@ -382,8 +387,10 @@ class _RakScreenState extends State<RakScreen> {
             controller: _cariCtrl,
             style: AppText.input,
             textInputAction: TextInputAction.search,
-            onChanged: (v) =>
-                setState(() => _kataCari = v.trim().toLowerCase()),
+            onChanged: (v) => setState(() {
+              _kataCari = v.trim().toLowerCase();
+              _posisiLama.clear();
+            }),
             decoration: InputDecoration(
               hintText: 'Cari judul atau penulis',
               contentPadding: const EdgeInsets.symmetric(vertical: 13),
@@ -406,7 +413,10 @@ class _RakScreenState extends State<RakScreen> {
                       ),
                       onPressed: () {
                         _cariCtrl.clear();
-                        setState(() => _kataCari = '');
+                        setState(() {
+                          _kataCari = '';
+                          _posisiLama.clear();
+                        });
                       },
                     ),
               border: _pil(AppColors.border),
@@ -418,7 +428,19 @@ class _RakScreenState extends State<RakScreen> {
         const SizedBox(width: 10),
         PopupMenuButton<UrutanBuku>(
           tooltip: 'Urutkan buku',
-          onSelected: (u) => setState(() => _urutan = u),
+          onSelected: (u) {
+            if (u == _urutan) return;
+            final mapPosisi = <String, int>{};
+            final daftar = _bukuTampil;
+            for (var i = 0; i < daftar.length; i++) {
+              mapPosisi[daftar[i].id] = i;
+            }
+            setState(() {
+              _posisiLama = mapPosisi;
+              _urutan = u;
+              _sortAnimKey++;
+            });
+          },
           itemBuilder: (context) => [
             for (final u in UrutanBuku.values)
               PopupMenuItem(
@@ -481,7 +503,10 @@ class _RakScreenState extends State<RakScreen> {
     final aktif = i == _tab;
     final (status, label) = statusRak[i];
     return InkWell(
-      onTap: () => setState(() => _tab = i),
+      onTap: () => setState(() {
+        _tab = i;
+        _posisiLama.clear();
+      }),
       child: Padding(
         padding: const EdgeInsets.only(top: 10),
         child: Center(
@@ -634,7 +659,11 @@ class _RakScreenState extends State<RakScreen> {
                 if (j > 0) const SizedBox(width: 16),
                 Expanded(
                   child: baris * kolom + j < buku.length
-                      ? _itemBuku(buku[baris * kolom + j])
+                      ? _itemBukuAnimasi(
+                          buku[baris * kolom + j],
+                          baris * kolom + j,
+                          kolom,
+                        )
                       : const SizedBox.shrink(),
                 ),
               ],
@@ -642,6 +671,54 @@ class _RakScreenState extends State<RakScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _itemBukuAnimasi(Book b, int index, int kolom) {
+    final oldIndex = _posisiLama[b.id];
+    Offset awal = Offset.zero;
+
+    if (oldIndex != null && oldIndex != index) {
+      final oldCol = oldIndex % kolom;
+      final oldRow = oldIndex ~/ kolom;
+      final newCol = index % kolom;
+      final newRow = index ~/ kolom;
+
+      final dx = (oldCol - newCol).toDouble();
+      final dy = (oldRow - newRow).toDouble();
+      awal = Offset(
+        dx * 1.15,
+        (dy * 1.12).clamp(-3.0, 3.0),
+      );
+    }
+
+    final child = _itemBuku(b);
+
+    if (awal == Offset.zero) {
+      return child;
+    }
+
+    final jarakAwal = awal.distance;
+
+    return TweenAnimationBuilder<Offset>(
+      key: ValueKey('sort_${_sortAnimKey}_${b.id}'),
+      tween: Tween<Offset>(begin: awal, end: Offset.zero),
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeOutCubic,
+      builder: (context, offset, child) {
+        final progress = jarakAwal > 0
+            ? (1.0 - (offset.distance / jarakAwal)).clamp(0.0, 1.0)
+            : 1.0;
+        final scale = 1.0 + math.sin(progress * math.pi) * 0.04;
+        return FractionalTranslation(
+          translation: offset,
+          child: Transform.scale(
+            scale: scale,
+            child: child,
+          ),
+        );
+      },
+      child: child,
     );
   }
 
