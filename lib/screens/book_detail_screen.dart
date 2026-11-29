@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:bacakala/models/book.dart';
 import 'package:bacakala/screens/notes/note_form_screen.dart';
+import 'package:bacakala/screens/rak/tambah_buku_screen.dart';
 import 'package:bacakala/services/auth_service.dart';
 import 'package:bacakala/services/book_service.dart';
 import 'package:bacakala/theme/app_theme.dart';
@@ -15,11 +16,7 @@ class BookDetailScreen extends StatefulWidget {
   /// Opsional: data awal agar tampilan langsung muncul sambil memuat data terbaru.
   final Book? initialBook;
 
-  const BookDetailScreen({
-    super.key,
-    required this.bookId,
-    this.initialBook,
-  });
+  const BookDetailScreen({super.key, required this.bookId, this.initialBook});
 
   @override
   State<BookDetailScreen> createState() => _BookDetailScreenState();
@@ -61,16 +58,14 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   }
 
   Future<void> _mulaiMembaca(Book book) async {
-  final tersimpan = await Navigator.push<bool>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => ReadingSessionScreen(book: book),
-    ),
-  );
-  if (tersimpan == true) {
-    _loadBook();
+    final tersimpan = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => ReadingSessionScreen(book: book)),
+    );
+    if (tersimpan == true) {
+      _loadBook();
+    }
   }
-}
 
   /// Membuka Form Catatan, lalu memuat ulang tab Catatan jika ada perubahan.
   Future<void> _tambahCatatan(Book book) async {
@@ -86,6 +81,75 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       ),
     );
     if (hasil != null) _notesKey.currentState?.reload();
+  }
+
+  /// Membuka form edit dengan data buku saat ini, lalu memuat ulang detail.
+  Future<void> _editBook() async {
+    final book = _book;
+    if (book == null) return;
+
+    final hasil = await Navigator.of(context).push<TambahBukuHasil>(
+      MaterialPageRoute(builder: (_) => TambahBukuScreen(buku: book)),
+    );
+
+    if (hasil == null || !mounted) return;
+    await _loadBook();
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            hasil.sampulGagal
+                ? 'Perubahan disimpan, tetapi sampul gagal diunggah'
+                : 'Perubahan buku berhasil disimpan',
+          ),
+        ),
+      );
+  }
+
+  /// Meminta konfirmasi sebelum menghapus buku dari Supabase.
+  Future<void> _deleteBook() async {
+    final book = _book;
+    if (book == null) return;
+
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hapus buku?'),
+        content: Text(
+          '"${book.judul}" akan dihapus dari rak, termasuk riwayat membaca '
+          'dan catatannya. Tindakan ini tidak bisa dibatalkan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (yakin != true || !mounted) return;
+
+    try {
+      await _bookService.deleteBook(widget.bookId);
+    } on ServiceException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    }
+
+    if (!mounted) return;
+    Navigator.of(context).pop();
   }
 
   String _labelStatus(String status) {
@@ -108,10 +172,45 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           title: Text('Detail Buku', style: AppText.bodyStrong),
           backgroundColor: Colors.transparent,
           elevation: 0,
+          actions: [
+            if (_book != null)
+              PopupMenuButton<String>(
+                tooltip: 'Opsi buku',
+                onSelected: (aksi) {
+                  if (aksi == 'edit') {
+                    _editBook();
+                  } else if (aksi == 'hapus') {
+                    _deleteBook();
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem<String>(
+                    value: 'edit',
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.edit_outlined),
+                      title: Text('Ubah buku'),
+                    ),
+                  ),
+                  const PopupMenuItem<String>(
+                    value: 'hapus',
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        Icons.delete_outline,
+                        color: AppColors.danger,
+                      ),
+                      title: Text(
+                        'Hapus buku',
+                        style: TextStyle(color: AppColors.danger),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+          ],
         ),
-        body: SafeArea(
-          child: _buildBody(),
-        ),
+        body: SafeArea(child: _buildBody()),
       ),
     );
   }
@@ -198,7 +297,8 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           _buildEmptyTab(
             icon: Icons.history_rounded,
             judul: 'Belum ada riwayat membaca',
-            deskripsi: 'Riwayat sesi membacamu untuk buku ini akan muncul di sini.',
+            deskripsi:
+                'Riwayat sesi membacamu untuk buku ini akan muncul di sini.',
           ),
           SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
@@ -220,7 +320,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
   /// Tombol Mulai/Lanjutkan Membaca dan + Catatan (Bab 2.2.4 poin 2).
   Widget _buildActions(Book book) {
-    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
 
     return Row(
       children: [
@@ -231,7 +333,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               onPressed: () => _mulaiMembaca(book),
               icon: const Icon(Icons.menu_book_rounded, size: 20),
               label: Text(
-                book.halamanTerakhir > 0 ? 'Lanjutkan Membaca' : 'Mulai Membaca',
+                book.halamanTerakhir > 0
+                    ? 'Lanjutkan Membaca'
+                    : 'Mulai Membaca',
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
@@ -315,10 +419,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 10),
-              Text(
-                '${book.totalHalaman} halaman',
-                style: AppText.hintStrong,
-              ),
+              Text('${book.totalHalaman} halaman', style: AppText.hintStrong),
             ],
           ),
         ),
@@ -328,11 +429,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
   Widget _coverPlaceholder() {
     return const Center(
-      child: Icon(
-        Icons.book_outlined,
-        size: 36,
-        color: AppColors.primary,
-      ),
+      child: Icon(Icons.book_outlined, size: 36, color: AppColors.primary),
     );
   }
 
