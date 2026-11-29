@@ -7,7 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/book_cover.dart';
 import '../../widgets/bottom_nav_bar.dart';
 import '../book_detail_screen.dart';
-import 'tambah_buku_screen.dart' show TambahBukuHasil;
+import 'tambah_buku_screen.dart';
 
 /// Status buku di rak: (nilai di database, label di layar).
 const statusRak = <(String, String)>[
@@ -112,6 +112,113 @@ class _RakScreenState extends State<RakScreen> {
         // Klub (2) dan Statistik (3) ditangani langsung oleh BottomNavBar.
         _snack('Segera hadir');
     }
+  }
+
+  /// Menu aksi untuk satu buku: edit atau hapus.
+  Future<void> _bukaMenu(Book b) async {
+    final aksi = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.card,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSizes.screenPadding,
+                0,
+                AppSizes.screenPadding,
+                8,
+              ),
+              child: Text(
+                b.judul,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: AppText.caption,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: Text('Edit buku', style: AppText.bodyStrong),
+              onTap: () => Navigator.pop(context, 'edit'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.delete_outline,
+                color: AppColors.danger,
+              ),
+              title: Text(
+                'Hapus buku',
+                style: AppText.bodyStrong.copyWith(color: AppColors.danger),
+              ),
+              onTap: () => Navigator.pop(context, 'hapus'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (aksi == null || !mounted) return;
+    if (aksi == 'edit') {
+      await _bukaEdit(b);
+    } else {
+      await _hapus(b);
+    }
+  }
+
+  Future<void> _bukaEdit(Book b) async {
+    final hasil = await Navigator.of(context).push<TambahBukuHasil>(
+      MaterialPageRoute(builder: (_) => TambahBukuScreen(buku: b)),
+    );
+    if (hasil == null || !mounted) return;
+
+    // Ikut pindah ke tab status terbaru supaya bukunya tetap terlihat.
+    final tab = statusRak.indexWhere((s) => s.$1 == hasil.buku.status);
+    if (tab >= 0) setState(() => _tab = tab);
+    _snack(
+      hasil.sampulGagal
+          ? 'Perubahan disimpan, tapi sampul baru gagal diunggah'
+          : 'Perubahan disimpan',
+    );
+    await _load();
+  }
+
+  Future<void> _hapus(Book b) async {
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus buku?'),
+        content: Text(
+          '"${b.judul}" akan dihapus dari rak, termasuk riwayat membaca dan '
+          'catatannya. Tindakan ini tidak bisa dibatalkan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (yakin != true || !mounted) return;
+
+    try {
+      await _service.deleteBook(b.id);
+    } on ServiceException catch (e) {
+      if (mounted) _snack(e.message);
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _buku = _buku.where((x) => x.id != b.id).toList());
+    _snack('Buku dihapus dari rak');
+    await _load();
   }
 
   // --- Data turunan ---
@@ -444,16 +551,40 @@ class _RakScreenState extends State<RakScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        BookCover(
-          book: b,
-          onTap: () => _bukaDetail(b),
+        // Tekan lama sampul juga membuka menu edit/hapus.
+        GestureDetector(
+          onLongPress: () => _bukaMenu(b),
+          child: BookCover(book: b, onTap: () => _bukaDetail(b)),
         ),
         const SizedBox(height: 10),
-        Text(
-          b.judul,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: AppText.gridTitle,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                b.judul,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.gridTitle,
+              ),
+            ),
+            Semantics(
+              button: true,
+              label: 'Opsi buku ${b.judul}',
+              child: InkResponse(
+                onTap: () => _bukaMenu(b),
+                radius: 18,
+                child: const Padding(
+                  padding: EdgeInsets.only(left: 2, bottom: 6),
+                  child: Icon(
+                    Icons.more_vert,
+                    size: 18,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 3),
         Text(
