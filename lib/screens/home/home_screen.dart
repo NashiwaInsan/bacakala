@@ -1,15 +1,21 @@
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/book.dart';
+import '../../models/home_summary.dart';
 import '../../models/profile.dart';
 import '../../services/auth_service.dart';
 import '../../services/book_service.dart';
 import '../../services/profile_service.dart';
+import '../../services/stats_service.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/avatar_circle.dart';
-import '../../widgets/book_card.dart';
+import '../../utils/text_format.dart';
+import '../../widgets/animasi_beranda.dart';
 import '../../widgets/bottom_nav_bar.dart';
 import '../book_detail_screen.dart';
+import 'home_content.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -22,17 +28,15 @@ class _HomeScreenState extends State<HomeScreen> {
   final _auth = AuthService();
   final _profileService = ProfileService();
   final _bookService = BookService();
+  final _statsService = StatsService();
 
   bool _loading = true;
+  bool _sudahDimuat = false; // true setelah pemuatan pertama berhasil
   String? _error;
   Profile? _profile;
   Book? _book;
   int _selesai = 0;
-
-  // Sesi membaca belum dipakai, jadi sementara 0 / kosong
-  final int _menitMingguIni = 0;
-  final int _beruntun = 0;
-  final List<bool> _hariAdaSesi = List.filled(7, false);
+  HomeSummary _ringkasan = HomeSummary.kosong;
 
   @override
   void initState() {
@@ -40,29 +44,55 @@ class _HomeScreenState extends State<HomeScreen> {
     _load();
   }
 
-  /// Ambil semua data Beranda lewat services.
+  /// Ambil semua data Beranda sekaligus: profil, buku yang sedang dibaca,
+  /// jumlah buku selesai, dan ringkasan sesi membaca.
+  ///
+  /// Data lama tetap tampil selama memuat. Kalau gagal tapi data lama ada,
+  /// cukup tampilkan SnackBar; layar error hanya untuk pemuatan pertama.
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final hasil = await Future.wait([
+      final hasil = await Future.wait<Object?>([
         _profileService.getMyProfile(),
         _bookService.getCurrentlyReading(),
         _bookService.countFinishedThisYear(),
+        // Ringkasan boleh gagal sendiri (mis. fungsi SQL belum dijalankan):
+        // Beranda tetap tampil dengan angka 0.
+        _statsService.getHomeSummary().catchError((Object e) {
+          debugPrint('Ringkasan Beranda gagal dimuat: $e');
+          return HomeSummary.kosong;
+        }),
       ]);
       if (!mounted) return;
       setState(() {
         _profile = hasil[0] as Profile?;
         _book = hasil[1] as Book?;
         _selesai = hasil[2] as int;
+        _ringkasan = hasil[3] as HomeSummary;
+        _sudahDimuat = true;
       });
-    } on ServiceException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (!mounted) return;
+      final pesan = ServiceException.from(e).message;
+      if (_sudahDimuat) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text('Gagal memuat ulang: $pesan')));
+      } else {
+        setState(() => _error = pesan);
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Buka halaman lalu muat ulang Beranda saat kembali.
+  Future<void> _bukaLaluMuatUlang(Future<Object?> Function() buka) async {
+    await buka();
+    if (mounted) _load();
   }
 
   void _segeraHadir() {
@@ -71,32 +101,15 @@ class _HomeScreenState extends State<HomeScreen> {
       ..showSnackBar(const SnackBar(content: Text('Segera hadir')));
   }
 
-  // --- Helper tampilan ---
-
-  String get _sapaan {
-    const hari = [
-      'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu', //
-    ];
-    final now = DateTime.now();
-    final jam = now.hour;
-    final waktu = jam >= 4 && jam <= 10
-        ? 'pagi'
-        : jam >= 11 && jam <= 14
-        ? 'siang'
-        : jam >= 15 && jam <= 17
-        ? 'sore'
-        : 'malam';
-    return '${hari[now.weekday - 1]} $waktu, $_namaDepan';
-  }
-
+  /// Nama depan berhuruf kapital dari profil, atau dari email sebagai cadangan.
   String get _namaDepan {
-    final p = _profile;
-    if (p != null && p.nama.trim().isNotEmpty) return p.namaDepan;
-    final email = _auth.currentUser?.email ?? '';
-    return email.isNotEmpty ? email.split('@').first : 'kamu';
+    final dariProfil = _profile?.namaDepan ?? '';
+    if (dariProfil.isNotEmpty) return dariProfil;
+    final email = _profile?.email ?? '';
+    return namaDariEmail(
+      email.isNotEmpty ? email : (_auth.currentUser?.email ?? ''),
+    );
   }
-
-  String get _inisial => _namaDepan.isEmpty ? '?' : _namaDepan[0].toUpperCase();
 
   @override
   Widget build(BuildContext context) {
@@ -106,20 +119,59 @@ class _HomeScreenState extends State<HomeScreen> {
         onTap: (i) async {
           if (i == 1) {
             // Muat ulang saat kembali, supaya buku baru dari Rak ikut tampil.
-            await Navigator.pushNamed(context, '/rak');
-            if (mounted) _load();
+            await _bukaLaluMuatUlang(
+              () => Navigator.pushNamed(context, '/rak'),
+            );
           } else if (i == 4) {
-            Navigator.pushNamed(context, '/profile');
+            // Muat ulang supaya nama atau foto baru langsung tampil.
+            await _bukaLaluMuatUlang(
+              () => Navigator.pushNamed(context, '/profile'),
+            );
           } else if (i != 0) {
             _segeraHadir();
           }
         },
       ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          color: AppColors.primary,
-          onRefresh: _load,
-          child: _buildBody(),
+      // Status bar hijau dengan ikon/jam putih (HP asli). Latar hijau setinggi
+      // inset atas; konten tetap di bawahnya seperti sebelumnya.
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: const SystemUiOverlayStyle(
+          // Harus hijau, bukan transparan: di web Flutter memakai nilai ini
+          // sebagai meta theme-color, yang dibaca Mobile Simulator untuk
+          // warna status bar. Transparan membuatnya tampil hitam.
+          statusBarColor: AppColors.primary,
+          statusBarIconBrightness: Brightness.light, // Android
+          statusBarBrightness: Brightness.dark, // iOS
+        ),
+        child: Column(
+          children: [
+            Container(
+              height: MediaQuery.paddingOf(context).top,
+              color: AppColors.primary,
+            ),
+            Expanded(
+              child: SafeArea(
+                top: false,
+                // Izinkan tarik-untuk-refresh dengan mouse/trackpad di web,
+                // bukan hanya sentuhan.
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(context).copyWith(
+                    dragDevices: {
+                      PointerDeviceKind.touch,
+                      PointerDeviceKind.mouse,
+                      PointerDeviceKind.trackpad,
+                      PointerDeviceKind.stylus,
+                    },
+                  ),
+                  child: RefreshIndicator(
+                    color: AppColors.primary,
+                    onRefresh: _load,
+                    child: _buildBody(),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -127,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildBody() {
     // Loading pertama kali
-    if (_loading && _profile == null && _book == null && _error == null) {
+    if (_loading && !_sudahDimuat && _error == null) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: const [
@@ -166,291 +218,36 @@ class _HomeScreenState extends State<HomeScreen> {
         ? _profile!.targetTahunan!
         : 12; // target 0/null -> 12
 
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(24, 21, 24, 24),
-      children: [
-        _buildHeader(),
-        const SizedBox(height: 20),
-        BookCard(book: _book,onContinue: () {
-          if (_book == null) return;
-          Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => BookDetailScreen(bookId: _book!.id,initialBook: _book,),
-          ),
+    // Animasi masuk dimiliki widget ini (per instance): diputar sekali saat
+    // Beranda pertama tampil dengan data, setelah transisi halaman selesai.
+    // Refresh dan kembali dari halaman yang di-push tidak memutarnya ulang
+    // karena widget ini tetap hidup.
+    return MasukSetelahTransisi(
+      durasi: HomeContent.durasiMasuk,
+      builder: (context, masuk) => HomeContent(
+        namaDepan: _namaDepan,
+        avatarUrl: _profile?.avatarUrl,
+        book: _book,
+        selesai: _selesai,
+        target: target,
+        ringkasan: _ringkasan,
+        masuk: masuk,
+        onContinue: () {
+          final book = _book;
+          if (book == null) return;
+          // Muat ulang setelah kembali dari detail/sesi membaca, supaya
+          // halaman terakhir dan ringkasan sesi ikut berubah.
+          _bukaLaluMuatUlang(
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) =>
+                    BookDetailScreen(bookId: book.id, initialBook: book),
+              ),
+            ),
           );
         },
-        ),
-        const SizedBox(height: 16),
-        _buildTarget(target),
-        const SizedBox(height: 16),
-        _buildStatRow(),
-        const SizedBox(height: 16),
-        _buildWeek(),
-      ],
-    );
-  }
-
-  Widget _buildHeader() {
-    final judul = _book == null
-        ? 'Yuk mulai\nbuku pertamamu.'
-        : 'Halaman ${_book!.halamanTerakhir}\nmasih menunggumu.';
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(_sapaan, style: AppText.greeting),
-              const SizedBox(height: 2),
-              Text(judul, style: AppText.homeTitle),
-            ],
-          ),
-        ),
-        const SizedBox(width: 12),
-        AvatarCircle(inisial: _inisial, url: _profile?.avatarUrl, size: 46),
-      ],
-    );
-  }
-
-  BoxDecoration _kartu([Color warna = AppColors.card, bool border = true]) {
-    return BoxDecoration(
-      color: warna,
-      borderRadius: BorderRadius.circular(AppSizes.radiusCard),
-      border: border ? Border.all(color: AppColors.border) : null,
-    );
-  }
-
-  Widget _buildTarget(int target) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(19, 30, 19, 19),
-      decoration: _kartu(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text('$_selesai', style: AppText.bigNumberGreen),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('dari $target buku tahun ini', style: AppText.body),
-              ),
-              Text('Target ${DateTime.now().year}', style: AppText.hintStrong),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _TargetShelf(target: target, selesai: _selesai),
-        ],
       ),
     );
   }
-
-  Widget _buildStatRow() {
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            height: 96,
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
-            decoration: _kartu(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Minggu ini', style: AppText.body),
-                const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text('$_menitMingguIni', style: AppText.bigNumber),
-                    const SizedBox(width: 6),
-                    Text('menit', style: AppText.body),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Container(
-            height: 96,
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
-            decoration: _kartu(AppColors.yellowSoft, false),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.local_fire_department_outlined,
-                      size: 18,
-                      color: AppColors.brown,
-                    ),
-                    const SizedBox(width: 6),
-                    Text('Beruntun', style: AppText.brownLabel),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text('$_beruntun', style: AppText.bigNumberBrown),
-                    const SizedBox(width: 6),
-                    Text('hari', style: AppText.brownUnit),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildWeek() {
-    const label = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-    final hariIni = DateTime.now().weekday - 1;
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        for (var i = 0; i < 7; i++)
-          Column(
-            children: [
-              _lingkaranHari(ada: _hariAdaSesi[i], hariIni: i == hariIni),
-              const SizedBox(height: 6),
-              Text(
-                label[i],
-                style: i == hariIni ? AppText.dayLabelToday : AppText.dayLabel,
-              ),
-            ],
-          ),
-      ],
-    );
-  }
-
-  Widget _lingkaranHari({required bool ada, required bool hariIni}) {
-    return Container(
-      width: 36,
-      height: 36,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: ada ? AppColors.primary : AppColors.card,
-        border: Border.all(
-          // Hari ini diberi ring gelap
-          color: hariIni
-              ? AppColors.textPrimary
-              : (ada ? AppColors.primary : AppColors.border),
-          width: hariIni ? 2.5 : 1.5,
-        ),
-      ),
-      child: ada
-          ? const Icon(Icons.check, size: 20, color: AppColors.white)
-          : null,
-    );
-  }
-}
-
-/// Deretan punggung buku sejumlah target: selesai berwarna, sisanya putus-putus.
-class _TargetShelf extends StatelessWidget {
-  final int target;
-  final int selesai;
-  const _TargetShelf({required this.target, required this.selesai});
-
-  static const _tinggi = [
-    37.0,
-    31.0,
-    40.0,
-    34.0,
-    32.0,
-    39.0,
-    31.0,
-    37.0,
-    41.0,
-    32.0,
-    33.0,
-    39.0,
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, c) {
-        const jarak = 6.0;
-        // Lebar maksimum 20; menyempit otomatis jika target besar
-        final lebar = ((c.maxWidth - jarak * (target - 1)) / target).clamp(
-          4.0,
-          20.0,
-        );
-
-        return SizedBox(
-          height: 42,
-          child: Row(
-            mainAxisAlignment: target <= 12
-                ? MainAxisAlignment.spaceBetween
-                : MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (var i = 0; i < target; i++)
-                Padding(
-                  padding: EdgeInsets.only(
-                    right: (target > 12 && i < target - 1) ? jarak : 0,
-                  ),
-                  child: i < selesai
-                      ? Container(
-                          width: lebar,
-                          height: _tinggi[i % _tinggi.length],
-                          decoration: BoxDecoration(
-                            color:
-                                AppColors.finishedSpines[i %
-                                    AppColors.finishedSpines.length],
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        )
-                      : CustomPaint(
-                          size: Size(lebar, _tinggi[i % _tinggi.length]),
-                          painter: _DashedBoxPainter(),
-                        ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// Kotak bergaris putus-putus abu-abu.
-class _DashedBoxPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = AppColors.textHint
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-
-    final path = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(4)),
-      );
-
-    // Potong path menjadi dash pendek
-    for (final metric in path.computeMetrics()) {
-      double jarak = 0;
-      while (jarak < metric.length) {
-        canvas.drawPath(metric.extractPath(jarak, jarak + 4), paint);
-        jarak += 7;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -5,7 +5,8 @@ class ReadingSession {
   final int halamanAwal;
   final int halamanAkhir;
   final int durasiMenit;
-  final DateTime createdAt;
+  /// Waktu mulai sesi (kolom `waktu_mulai`).
+  final DateTime waktuMulai;
 
   const ReadingSession({
     required this.id,
@@ -14,7 +15,7 @@ class ReadingSession {
     required this.halamanAwal,
     required this.halamanAkhir,
     required this.durasiMenit,
-    required this.createdAt,
+    required this.waktuMulai,
   });
 
   int get jumlahHalaman => (halamanAkhir - halamanAwal).clamp(0, 999999);
@@ -27,8 +28,8 @@ class ReadingSession {
       halamanAwal: (json['halaman_awal'] as num?)?.toInt() ?? 0,
       halamanAkhir: (json['halaman_akhir'] as num?)?.toInt() ?? 0,
       durasiMenit: (json['durasi_menit'] as num?)?.toInt() ?? 0,
-      createdAt:
-          DateTime.tryParse((json['created_at'] ?? '').toString()) ??
+      waktuMulai:
+          DateTime.tryParse((json['waktu_mulai'] ?? '').toString())?.toLocal() ??
           DateTime.now(),
     );
   }

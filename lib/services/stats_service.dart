@@ -1,6 +1,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/home_summary.dart';
 import '../models/reading_stats.dart';
+import 'auth_service.dart';
 import '../utils/date_label.dart';
 
 /// Menghitung statistik dari tabel `reading_sessions` (Bab 2.2.7).
@@ -13,6 +15,29 @@ class StatsService {
       : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
+
+  /// Ringkasan Beranda (menit minggu ini, beruntun, hari aktif Sen–Min)
+  /// dari fungsi database `ringkasan_beranda`.
+  Future<HomeSummary> getHomeSummary({String zona = 'Asia/Jakarta'}) async {
+    try {
+      final data = await _client.rpc(
+        'ringkasan_beranda',
+        params: {'p_zona': zona},
+      );
+      // RPC `returns table` mengembalikan list; ambil baris pertama.
+      if (data is List && data.isNotEmpty) {
+        return HomeSummary.fromJson(
+          Map<String, dynamic>.from(data.first as Map),
+        );
+      }
+      if (data is Map) {
+        return HomeSummary.fromJson(Map<String, dynamic>.from(data));
+      }
+      return HomeSummary.kosong;
+    } catch (e) {
+      throw ServiceException.from(e);
+    }
+  }
 
   Future<ReadingStats> getStats(StatsPeriod period, {DateTime? now}) async {
     final today = DateLabel.dateOnly(now ?? DateTime.now());

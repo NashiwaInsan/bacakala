@@ -13,7 +13,7 @@ class ReadingSessionService {
           .from('reading_sessions')
           .select()
           .eq('book_id', bookId)
-          .order('created_at', ascending: false);
+          .order('waktu_mulai', ascending: false);
 
       return (data as List)
           .map((e) => ReadingSession.fromJson(e as Map<String, dynamic>))
@@ -26,11 +26,15 @@ class ReadingSessionService {
   /// Simpan sesi membaca baru.
   /// Trigger `on_reading_session_created` di Supabase akan otomatis
   /// memperbarui `halaman_terakhir` & `status` pada tabel `books`.
+  ///
+  /// [waktuMulai] default-nya sekarang dikurangi [durasiMenit], supaya yang
+  /// tercatat adalah waktu mulai membaca, bukan waktu sesi disimpan.
   Future<void> createSession({
     required String bookId,
     required int halamanAwal,
     required int halamanAkhir,
     required int durasiMenit,
+    DateTime? waktuMulai,
   }) async {
     try {
       final userId = _client.auth.currentUser?.id;
@@ -44,6 +48,10 @@ class ReadingSessionService {
         'halaman_awal': halamanAwal,
         'halaman_akhir': halamanAkhir,
         'durasi_menit': durasiMenit,
+        'waktu_mulai': (waktuMulai ??
+                DateTime.now().subtract(Duration(minutes: durasiMenit)))
+            .toUtc()
+            .toIso8601String(),
       });
     } catch (e) {
       throw ServiceException.from(e);
