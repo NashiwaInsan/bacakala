@@ -29,7 +29,8 @@ Future<void> main() async {
       url: dotenv.env['SUPABASE_URL'] ?? '',
       publishableKey: dotenv.env['SUPABASE_ANON_KEY'] ?? '',
     );
-  } catch (_) {
+  } catch (e, st) {
+    debugPrint('Gagal inisialisasi .env / Supabase: $e\n$st');
     errorSetup =
         'Isi SUPABASE_URL dan SUPABASE_ANON_KEY di file .env '
         'dengan data dari dashboard Supabase, lalu jalankan ulang aplikasi.';

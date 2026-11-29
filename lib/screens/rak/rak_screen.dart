@@ -16,6 +16,18 @@ const statusRak = <(String, String)>[
   ('selesai', 'Selesai'),
 ];
 
+/// Opsi pengurutan buku di rak.
+enum UrutanBuku {
+  terbaru('Terbaru'),
+  judulAz('Judul (A-Z)'),
+  judulZa('Judul (Z-A)'),
+  penulis('Penulis (A-Z)'),
+  halaman('Halaman Terbanyak');
+
+  final String label;
+  const UrutanBuku(this.label);
+}
+
 /// Layar Rak Buku: semua buku milik user, dikelompokkan per status.
 class RakScreen extends StatefulWidget {
   const RakScreen({super.key});
@@ -33,6 +45,7 @@ class _RakScreenState extends State<RakScreen> {
   String? _error;
   int _tab = 1; // default: Sedang dibaca
   String _kataCari = '';
+  UrutanBuku _urutan = UrutanBuku.terbaru;
 
   @override
   void initState() {
@@ -227,13 +240,40 @@ class _RakScreenState extends State<RakScreen> {
 
   List<Book> get _bukuTampil {
     final status = statusRak[_tab].$1;
-    return _buku
+    final list = _buku
         .where(
           (b) =>
               b.status == status &&
-              (_kataCari.isEmpty || b.judul.toLowerCase().contains(_kataCari)),
+              (_kataCari.isEmpty ||
+                  b.judul.toLowerCase().contains(_kataCari) ||
+                  b.penulis.toLowerCase().contains(_kataCari)),
         )
         .toList();
+
+    switch (_urutan) {
+      case UrutanBuku.terbaru:
+        list.sort((a, b) {
+          final tA = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+          final tB = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+          return tB.compareTo(tA);
+        });
+      case UrutanBuku.judulAz:
+        list.sort(
+          (a, b) => a.judul.toLowerCase().compareTo(b.judul.toLowerCase()),
+        );
+      case UrutanBuku.judulZa:
+        list.sort(
+          (a, b) => b.judul.toLowerCase().compareTo(a.judul.toLowerCase()),
+        );
+      case UrutanBuku.penulis:
+        list.sort(
+          (a, b) => a.penulis.toLowerCase().compareTo(b.penulis.toLowerCase()),
+        );
+      case UrutanBuku.halaman:
+        list.sort((a, b) => b.totalHalaman.compareTo(a.totalHalaman));
+    }
+
+    return list;
   }
 
   static const _bulan = [
@@ -335,33 +375,91 @@ class _RakScreenState extends State<RakScreen> {
   );
 
   Widget _buildCari() {
-    return TextField(
-      controller: _cariCtrl,
-      style: AppText.input,
-      textInputAction: TextInputAction.search,
-      onChanged: (v) => setState(() => _kataCari = v.trim().toLowerCase()),
-      decoration: InputDecoration(
-        hintText: 'Cari judul buku',
-        contentPadding: const EdgeInsets.symmetric(vertical: 13),
-        prefixIcon: const Padding(
-          padding: EdgeInsets.only(left: 16, right: 10),
-          child: Icon(Icons.search, size: 24, color: AppColors.textSecondary),
-        ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 48),
-        suffixIcon: _kataCari.isEmpty
-            ? null
-            : IconButton(
-                tooltip: 'Hapus pencarian',
-                icon: const Icon(Icons.close, color: AppColors.textSecondary),
-                onPressed: () {
-                  _cariCtrl.clear();
-                  setState(() => _kataCari = '');
-                },
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _cariCtrl,
+            style: AppText.input,
+            textInputAction: TextInputAction.search,
+            onChanged: (v) =>
+                setState(() => _kataCari = v.trim().toLowerCase()),
+            decoration: InputDecoration(
+              hintText: 'Cari judul atau penulis',
+              contentPadding: const EdgeInsets.symmetric(vertical: 13),
+              prefixIcon: const Padding(
+                padding: EdgeInsets.only(left: 16, right: 10),
+                child: Icon(
+                  Icons.search,
+                  size: 24,
+                  color: AppColors.textSecondary,
+                ),
               ),
-        border: _pil(AppColors.border),
-        enabledBorder: _pil(AppColors.border),
-        focusedBorder: _pil(AppColors.primary),
-      ),
+              prefixIconConstraints: const BoxConstraints(minWidth: 48),
+              suffixIcon: _kataCari.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Hapus pencarian',
+                      icon: const Icon(
+                        Icons.close,
+                        color: AppColors.textSecondary,
+                      ),
+                      onPressed: () {
+                        _cariCtrl.clear();
+                        setState(() => _kataCari = '');
+                      },
+                    ),
+              border: _pil(AppColors.border),
+              enabledBorder: _pil(AppColors.border),
+              focusedBorder: _pil(AppColors.primary),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        PopupMenuButton<UrutanBuku>(
+          tooltip: 'Urutkan buku',
+          onSelected: (u) => setState(() => _urutan = u),
+          itemBuilder: (context) => [
+            for (final u in UrutanBuku.values)
+              PopupMenuItem(
+                value: u,
+                child: Row(
+                  children: [
+                    Icon(
+                      _urutan == u
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                      size: 18,
+                      color: _urutan == u
+                          ? AppColors.primary
+                          : AppColors.textHint,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      u.label,
+                      style: _urutan == u
+                          ? AppText.bodyStrong.copyWith(color: AppColors.primary)
+                          : AppText.body,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          child: Container(
+            height: 48,
+            width: 48,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.border, width: 1.5),
+            ),
+            child: const Icon(
+              Icons.swap_vert_rounded,
+              color: AppColors.textSecondary,
+              size: 24,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
