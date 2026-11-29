@@ -42,7 +42,7 @@ Banyak orang ingin membaca lebih rutin, tetapi kesulitan menjaga konsistensi, ti
 | 🏠 Beranda | Buku yang sedang dibaca, target tahunan, ringkasan mingguan | ✅ |
 | 📖 Rak Buku | Rak per status (Ingin Dibaca, Sedang Dibaca, Selesai), cari judul, tambah buku dengan sampul opsional | ✅ |
 | 🔎 Detail Buku | Progres halaman, riwayat sesi, dan catatan per buku | ✅ |
-| ⏱️ Sesi Membaca | Timer membaca dengan pembaruan progres otomatis | ⏳ |
+| ⏱️ Sesi Membaca | Timer membaca dengan pembaruan progres otomatis | ✅ |
 | 📝 Catatan & Kutipan | Simpan kutipan dan catatan pribadi beserta nomor halaman | ✅ |
 | 📊 Statistik | Total waktu membaca, grafik mingguan, waktu membaca favorit | ✅ |
 | 👥 Klub Baca | Baca satu buku bersama, pantau progres anggota, dan berdiskusi | ✅ |
