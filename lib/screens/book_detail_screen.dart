@@ -2,12 +2,15 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:bacakala/models/book.dart';
 import 'package:bacakala/screens/notes/note_form_screen.dart';
+import 'package:bacakala/screens/rak/tambah_buku_screen.dart';
 import 'package:bacakala/services/auth_service.dart';
 import 'package:bacakala/services/book_service.dart';
 import 'package:bacakala/theme/app_theme.dart';
 import 'package:bacakala/widgets/note_list_tab.dart';
 import 'package:bacakala/widgets/progress_bar.dart';
 import 'package:bacakala/screens/session/reading_session_screen.dart';
+
+enum _BookDetailAction { edit, delete }
 
 class BookDetailScreen extends StatefulWidget {
   final String bookId;
@@ -31,6 +34,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
   Book? _book;
   bool _loading = true;
+  bool _isDeleting = false;
   String? _error;
 
   /// Jumlah catatan untuk label tab, diisi oleh NoteListTab.
@@ -57,6 +61,88 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _snack(String pesan) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(pesan)));
+  }
+
+  Future<void> _onMenuAction(_BookDetailAction action) async {
+    if (_isDeleting || _book == null) return;
+    switch (action) {
+      case _BookDetailAction.edit:
+        await _editBook();
+      case _BookDetailAction.delete:
+        await _deleteBook();
+    }
+  }
+
+  Future<void> _editBook() async {
+    final book = _book;
+    if (book == null) return;
+
+    final hasil = await Navigator.push<TambahBukuHasil>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TambahBukuScreen(buku: book),
+      ),
+    );
+
+    if (hasil == null || !mounted) return;
+
+    _snack(
+      hasil.sampulGagal
+          ? 'Perubahan disimpan, tapi sampul baru gagal diunggah'
+          : 'Perubahan disimpan',
+    );
+    await _loadBook();
+  }
+
+  Future<void> _deleteBook() async {
+    final book = _book;
+    if (book == null || _isDeleting) return;
+
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus buku?'),
+        content: Text(
+          '"${book.judul}" akan dihapus dari rak, termasuk riwayat membaca dan '
+          'catatannya. Tindakan ini tidak bisa dibatalkan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (yakin != true || !mounted) return;
+
+    setState(() => _isDeleting = true);
+
+    try {
+      await _bookService.deleteBook(widget.bookId);
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } on ServiceException catch (e) {
+      if (!mounted) return;
+      setState(() => _isDeleting = false);
+      _snack(e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isDeleting = false);
+      _snack('Gagal menghapus buku, coba lagi');
     }
   }
 
@@ -108,6 +194,58 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           title: Text('Detail Buku', style: AppText.bodyStrong),
           backgroundColor: Colors.transparent,
           elevation: 0,
+          actions: [
+            if (_isDeleting)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              )
+            else if (_book != null)
+              PopupMenuButton<_BookDetailAction>(
+                tooltip: 'Pilihan buku',
+                onSelected: _onMenuAction,
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: _BookDetailAction.edit,
+                    child: Row(
+                      children: [
+                        const Icon(Icons.edit_outlined, size: 20),
+                        const SizedBox(width: 12),
+                        Text('Edit buku', style: AppText.bodyStrong),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: _BookDetailAction.delete,
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.delete_outline,
+                          size: 20,
+                          color: AppColors.danger,
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Hapus buku',
+                          style: AppText.bodyStrong.copyWith(
+                            color: AppColors.danger,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+          ],
         ),
         body: SafeArea(
           child: _buildBody(),
@@ -156,7 +294,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
     final book = _book!;
 
-    return NestedScrollView(
+    final content = NestedScrollView(
       headerSliverBuilder: (context, innerBoxIsScrolled) => [
         SliverToBoxAdapter(
           child: Padding(
@@ -198,7 +336,8 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           _buildEmptyTab(
             icon: Icons.history_rounded,
             judul: 'Belum ada riwayat membaca',
-            deskripsi: 'Riwayat sesi membacamu untuk buku ini akan muncul di sini.',
+            deskripsi:
+                'Riwayat sesi membacamu untuk buku ini akan muncul di sini.',
           ),
           SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
@@ -216,6 +355,25 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
         ],
       ),
     );
+
+    if (_isDeleting) {
+      return Column(
+        children: [
+          const LinearProgressIndicator(
+            color: AppColors.primary,
+            backgroundColor: AppColors.primarySoft,
+          ),
+          Expanded(
+            child: IgnorePointer(
+              ignoring: true,
+              child: content,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return content;
   }
 
   /// Tombol Mulai/Lanjutkan Membaca dan + Catatan (Bab 2.2.4 poin 2).
