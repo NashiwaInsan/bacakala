@@ -2,7 +2,7 @@
 
 <img src="design/readme/icon.png" width="120" alt="Ikon Bacakala"/>
 
-# bacakala
+# BALALALA
 
 **Pelacak kebiasaan membaca dan klub baca untuk Android**
 
