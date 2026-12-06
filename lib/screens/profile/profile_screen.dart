@@ -272,24 +272,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Navigator.of(context).pushNamedAndRemoveUntil('/login', (_) => false);
   }
 
-  void _onNavTap(int i) {
-    if (i == 0) {
-      Navigator.of(context).pushNamedAndRemoveUntil('/home', (_) => false);
-    } else if (i == 1) {
-      // Ganti halaman, bukan menumpuk: tumpukan tetap [Beranda, tab].
-      Navigator.of(context).pushReplacementNamed('/rak');
-    } else if (i != 4) {
-      _snack('Segera hadir');
-    }
-  }
-
   // --- Tampilan ---
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       bottomNavigationBar: widget.showBottomNav
-          ? BottomNavBar(currentIndex: 4, onTap: _onNavTap)
+          ? const BottomNavBar(currentIndex: 4)
           : null,
       body: SafeArea(
         child: RefreshIndicator(

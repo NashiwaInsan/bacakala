@@ -118,20 +118,6 @@ class _RakScreenState extends State<RakScreen> {
     if (mounted) await _load();
   }
 
-  void _onNavTap(int i) {
-    switch (i) {
-      case 0:
-        Navigator.of(context).pushNamedAndRemoveUntil('/home', (_) => false);
-      case 1:
-        break; // sudah di Rak
-      case 4:
-        Navigator.of(context).pushReplacementNamed('/profile');
-      default:
-        // Klub (2) dan Statistik (3) ditangani langsung oleh BottomNavBar.
-        _snack('Segera hadir');
-    }
-  }
-
   /// Menu aksi untuk satu buku: edit atau hapus.
   Future<void> _bukaMenu(Book b) async {
     final aksi = await showModalBottomSheet<String>(
@@ -310,7 +296,7 @@ class _RakScreenState extends State<RakScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      bottomNavigationBar: BottomNavBar(currentIndex: 1, onTap: _onNavTap),
+      bottomNavigationBar: const BottomNavBar(currentIndex: 1),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _bukaTambah,
         backgroundColor: AppColors.primary,

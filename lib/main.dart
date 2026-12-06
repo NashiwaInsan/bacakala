@@ -13,6 +13,8 @@ import 'screens/stats/stats_screen.dart';
 import 'screens/clubs/club_list_screen.dart';
 import 'screens/clubs/club_form_screen.dart';
 import 'theme/app_theme.dart';
+import 'utils/navigasi_tab.dart';
+import 'widgets/bottom_nav_bar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -77,9 +79,13 @@ class BacakalaApp extends StatelessWidget {
         '/rak/tambah': (_) => const TambahBukuScreen(),
         '/klub': (_) => const ClubListScreen(),
         '/klub/buat': (_) => const ClubFormScreen(),
+        // Statistik → Rak lewat NavigasiTab supaya arahnya benar (ke kiri).
         '/statistik': (context) => StatsScreen(
-              onStartSession: () =>
-                  Navigator.pushReplacementNamed(context, '/rak'),
+              onStartSession: () => NavigasiTab.buka(
+                context,
+                dari: BottomNavBar.statistikIndex,
+                ke: 1,
+              ),
             ),
       },
     );
