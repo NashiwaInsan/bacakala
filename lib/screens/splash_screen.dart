@@ -89,7 +89,7 @@ class _SplashScreenState extends State<SplashScreen>
     final sesi = _cekSesi();
     await animasi;
     final adaSesi = await sesi;
-    if (!mounted) return;
+    if (!mounted || AuthService.sedangRecovery) return;
 
     _pindah(adaSesi ? '/home' : '/login', tanpaAnimasi: tanpaAnimasi);
   }

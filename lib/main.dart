@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'screens/profile/profile_screen.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/auth/lupa_password_screen.dart';
+import 'screens/auth/new_password_screen.dart';
 import 'screens/auth/register_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/rak/rak_screen.dart';
@@ -12,6 +16,7 @@ import 'screens/splash_screen.dart';
 import 'screens/stats/stats_screen.dart';
 import 'screens/clubs/club_list_screen.dart';
 import 'screens/clubs/club_form_screen.dart';
+import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 import 'utils/navigasi_tab.dart';
 import 'widgets/bottom_nav_bar.dart';
@@ -41,17 +46,48 @@ Future<void> main() async {
   runApp(BacakalaApp(errorSetup: errorSetup));
 }
 
-class BacakalaApp extends StatelessWidget {
+class BacakalaApp extends StatefulWidget {
   final String? errorSetup;
   const BacakalaApp({super.key, this.errorSetup});
 
-  Widget _halamanAwal() => errorSetup != null
-      ? _SetupErrorPage(pesan: errorSetup!)
+  @override
+  State<BacakalaApp> createState() => _BacakalaAppState();
+}
+
+class _BacakalaAppState extends State<BacakalaApp> {
+  final _navKey = GlobalKey<NavigatorState>();
+  StreamSubscription<AuthState>? _authSub;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.errorSetup == null) {
+      _authSub = AuthService().authStateChanges.listen((data) {
+        if (data.event == AuthChangeEvent.passwordRecovery) {
+          AuthService.sedangRecovery = true;
+          _navKey.currentState?.pushNamedAndRemoveUntil(
+            '/new-password',
+            (_) => false,
+          );
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
+  }
+
+  Widget _halamanAwal() => widget.errorSetup != null
+      ? _SetupErrorPage(pesan: widget.errorSetup!)
       : const SplashScreen();
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navKey,
       title: 'Bacakala',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
@@ -72,6 +108,8 @@ class BacakalaApp extends StatelessWidget {
         // Jika .env belum diisi, tampilkan petunjuk (bukan crash)
         Navigator.defaultRouteName: (_) => _halamanAwal(),
         '/login': (_) => const LoginScreen(),
+        '/lupa-password': (_) => const LupaPasswordScreen(),
+        '/new-password': (_) => const NewPasswordScreen(),
         '/register': (_) => const RegisterScreen(),
         '/home': (_) => const HomeScreen(),
         '/profile': (_) => const ProfileScreen(showBottomNav: true),

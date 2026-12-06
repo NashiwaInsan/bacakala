@@ -197,7 +197,9 @@ class _LoginScreenState extends State<LoginScreen> {
             alignment: Alignment.centerRight,
             child: TautanAuth(
               padding: EdgeInsets.zero,
-              onPressed: _loading ? null : () => _pesan('Segera hadir'),
+              onPressed: _loading
+                  ? null
+                  : () => Navigator.of(context).pushNamed('/lupa-password'),
               child: Text('Lupa kata sandi?', style: AppText.link),
             ),
           ),

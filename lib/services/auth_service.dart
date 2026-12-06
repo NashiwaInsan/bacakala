@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Error ramah pengguna. Semua service melempar ini, bukan error mentah.
@@ -98,6 +99,7 @@ class ServiceException implements Exception {
 
 /// Semua urusan login/daftar/keluar lewat sini.
 class AuthService {
+  static bool sedangRecovery = false;
   SupabaseClient get _client => Supabase.instance.client;
 
   User? get currentUser => _client.auth.currentUser;
@@ -171,8 +173,52 @@ class AuthService {
     }
   }
 
+  static const resetRedirectUrl = 'bacakala://reset-password';
+
+  /// Kirim email verifikasi untuk atur ulang kata sandi.
+  Future<void> sendPasswordResetEmail(String email) async {
+    try {
+      await _client.auth.resetPasswordForEmail(
+        email,
+        redirectTo: kIsWeb ? Uri.base.origin : resetRedirectUrl,
+      );
+    } on AuthException catch (e) {
+      final pesan = ServiceException.from(e).message;
+      throw ServiceException(
+        pesan == 'Gagal masuk, coba lagi'
+            ? 'Gagal mengirim email verifikasi, coba lagi'
+            : pesan,
+      );
+    } catch (e) {
+      throw ServiceException.from(e);
+    }
+  }
+
+  /// Simpan kata sandi baru setelah user membuka link verifikasi dari email.
+  Future<void> updateRecoveredPassword(String baru) async {
+    try {
+      await _client.auth.updateUser(UserAttributes(password: baru));
+      sedangRecovery = false;
+    } on AuthException catch (e) {
+      if (e.code == 'same_password') {
+        throw const ServiceException(
+          'Kata sandi baru harus berbeda dari yang lama',
+        );
+      }
+      final pesan = ServiceException.from(e).message;
+      throw ServiceException(
+        pesan == 'Gagal masuk, coba lagi'
+            ? 'Gagal mengganti kata sandi, coba lagi'
+            : pesan,
+      );
+    } catch (e) {
+      throw ServiceException.from(e);
+    }
+  }
+
   Future<void> signOut() async {
     try {
+      sedangRecovery = false;
       await _client.auth.signOut();
     } catch (e) {
       throw ServiceException.from(e);
