@@ -5,9 +5,11 @@ import 'package:bacakala/screens/notes/note_form_screen.dart';
 import 'package:bacakala/screens/rak/tambah_buku_screen.dart';
 import 'package:bacakala/services/auth_service.dart';
 import 'package:bacakala/services/book_service.dart';
+import 'package:bacakala/services/reading_session_service.dart';
 import 'package:bacakala/theme/app_theme.dart';
 import 'package:bacakala/widgets/note_list_tab.dart';
 import 'package:bacakala/widgets/progress_bar.dart';
+import 'package:bacakala/widgets/reading_history_tab.dart';
 import 'package:bacakala/screens/session/reading_session_screen.dart';
 
 enum _BookDetailAction { edit, delete }
@@ -30,11 +32,13 @@ class BookDetailScreen extends StatefulWidget {
 
 class _BookDetailScreenState extends State<BookDetailScreen> {
   final _bookService = BookService();
+  final _readingSessionService = ReadingSessionService();
   final _notesKey = GlobalKey<NoteListTabState>();
 
   Book? _book;
   bool _loading = true;
   bool _isDeleting = false;
+  int _historyRevision = 0;
   String? _error;
 
   /// Jumlah catatan untuk label tab, diisi oleh NoteListTab.
@@ -154,6 +158,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     ),
   );
   if (tersimpan == true) {
+    _historyRevision++;
     _loadBook();
   }
 }
@@ -333,11 +338,16 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       ],
       body: TabBarView(
         children: [
-          _buildEmptyTab(
-            icon: Icons.history_rounded,
-            judul: 'Belum ada riwayat membaca',
-            deskripsi:
-                'Riwayat sesi membacamu untuk buku ini akan muncul di sini.',
+          ReadingHistoryTab(
+            key: ValueKey((widget.bookId, _historyRevision)),
+            bookId: widget.bookId,
+            loadSessions: _readingSessionService.getSessionsByBook,
+            emptyState: _buildEmptyTab(
+              icon: Icons.history_rounded,
+              judul: 'Belum ada riwayat membaca',
+              deskripsi:
+                  'Riwayat sesi membacamu untuk buku ini akan muncul di sini.',
+            ),
           ),
           SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
