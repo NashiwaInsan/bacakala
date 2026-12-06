@@ -61,11 +61,37 @@ class ServiceException implements Exception {
           'Data belum tersedia (tabel belum dibuat di Supabase)',
         );
       }
+      // Pesan dari fungsi dan trigger database (raise exception 'KODE').
+      final pesanDatabase = _pesanDatabase.entries
+          .where((e) => error.message.contains(e.key))
+          .map((e) => e.value)
+          .firstOrNull;
+      if (pesanDatabase != null) return ServiceException(pesanDatabase);
+
+      // 42501 = ditolak oleh Row Level Security atau hak akses
+      if (error.code == '42501') {
+        return const ServiceException('Kamu tidak punya izin untuk aksi ini');
+      }
       return const ServiceException('Gagal memuat data, coba lagi');
     }
 
     return const ServiceException('Terjadi kesalahan, coba lagi');
   }
+
+  /// Kode error dari fungsi dan trigger Supabase (folder supabase/) dan
+  /// pesan yang ditampilkan ke pengguna.
+  static const Map<String, String> _pesanDatabase = {
+    'BELUM_LOGIN': 'Sesi login berakhir. Silakan masuk ulang.',
+    'DATA_TIDAK_LENGKAP': 'Nama klub dan judul buku wajib diisi',
+    'TARGET_SUDAH_LEWAT': 'Target selesai tidak boleh sebelum hari ini',
+    'BUKAN_OWNER': 'Hanya pembuat klub yang dapat melakukan ini',
+    'OWNER_TIDAK_BISA_KELUAR':
+        'Pembuat klub tidak dapat keluar. Hapus klub jika tidak dipakai lagi',
+    'BUKAN_ANGGOTA': 'Kamu bukan anggota klub ini',
+    'KODE_TIDAK_DITEMUKAN': 'Kode undangan tidak ditemukan',
+    'HALAMAN_MELEBIHI_TOTAL': 'Halaman melebihi jumlah halaman buku',
+    'BUKU_BUKAN_MILIK_ANDA': 'Buku ini bukan milik akunmu',
+  };
 
   @override
   String toString() => message;

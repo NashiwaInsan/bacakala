@@ -83,8 +83,13 @@ class AppText {
   static TextStyle get logoSplash => _serif(40, AppColors.primary);
   static TextStyle get display =>
       _serif(29, AppColors.textPrimary, height: 1.35);
+
+  /// Judul Login/Register di layar pendek (mis. iPhone SE).
+  static TextStyle get displayCompact =>
+      _serif(25, AppColors.textPrimary, height: 1.3);
   static TextStyle get homeTitle =>
       _serif(25, AppColors.textPrimary, height: 1.22);
+
   /// Judul Beranda di layar pendek (mis. iPhone SE).
   static TextStyle get homeTitleCompact =>
       _serif(23, AppColors.textPrimary, height: 1.22);
@@ -114,6 +119,9 @@ class AppText {
       _sans(15, AppColors.textPrimary, weight: FontWeight.w600);
   static TextStyle get caption => _sans(13.5, AppColors.textSecondary);
   static TextStyle get hint => _sans(13, AppColors.textHint, height: 1.5);
+
+  /// Pesan error validasi di bawah kolom isian.
+  static TextStyle get error => _sans(13, AppColors.danger, height: 1.3);
   static TextStyle get hintStrong =>
       _sans(13.5, AppColors.textHint, weight: FontWeight.w600);
   static TextStyle get overline => _sans(
@@ -179,7 +187,8 @@ class AppSizes {
 class AppTheme {
   AppTheme._();
 
-  static OutlineInputBorder _border(Color color) => OutlineInputBorder(
+  /// Border kolom isian dengan warna [color] (dipakai juga untuk state error).
+  static OutlineInputBorder borderKolom(Color color) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(AppSizes.radiusField),
     borderSide: BorderSide(color: color, width: 1.5),
   );
@@ -203,9 +212,10 @@ class AppTheme {
           vertical: 22,
         ),
         hintStyle: GoogleFonts.figtree(color: AppColors.textHint, fontSize: 16),
-        border: _border(AppColors.border),
-        enabledBorder: _border(AppColors.border),
-        focusedBorder: _border(AppColors.primary),
+        border: borderKolom(AppColors.border),
+        enabledBorder: borderKolom(AppColors.border),
+        disabledBorder: borderKolom(AppColors.border),
+        focusedBorder: borderKolom(AppColors.primary),
       ),
       // Tombol utama: penuh lebar, tinggi 56, radius 18
       filledButtonTheme: FilledButtonThemeData(

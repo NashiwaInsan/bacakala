@@ -95,12 +95,6 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) _load();
   }
 
-  void _segeraHadir() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Segera hadir')));
-  }
-
   /// Nama depan berhuruf kapital dari profil, atau dari email sebagai cadangan.
   String get _namaDepan {
     final dariProfil = _profile?.namaDepan ?? '';
@@ -116,20 +110,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       bottomNavigationBar: BottomNavBar(
         currentIndex: 0,
-        onTap: (i) async {
-          if (i == 1) {
-            // Muat ulang saat kembali, supaya buku baru dari Rak ikut tampil.
-            await _bukaLaluMuatUlang(
-              () => Navigator.pushNamed(context, '/rak'),
-            );
-          } else if (i == 4) {
-            // Muat ulang supaya nama atau foto baru langsung tampil.
-            await _bukaLaluMuatUlang(
-              () => Navigator.pushNamed(context, '/profile'),
-            );
-          } else if (i != 0) {
-            _segeraHadir();
-          }
+        // Muat ulang setiap kali kembali dari tab lain (navbar atau tombol
+        // back), supaya buku baru dari Rak dan nama/foto baru dari Profil
+        // langsung tampil.
+        onKembali: () {
+          if (mounted) _load();
         },
       ),
       // Status bar hijau dengan ikon/jam putih (HP asli). Latar hijau setinggi
