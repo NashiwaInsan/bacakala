@@ -2,24 +2,40 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/layout.dart';
+import '../utils/navigasi_tab.dart';
 
 /// Navigasi bawah: Beranda, Rak, Klub, Statistik, Profil.
 ///
-/// Tab Klub dan Statistik selalu dibuka lewat route bersama ('/klub' dan
-/// '/statistik'). Tab lain memakai [onTap] dari halaman induk; jika [onTap]
-/// tidak diisi, tab dibuka lewat route di [_routes].
+/// Semua tab dibuka lewat [NavigasiTab.buka]: arah geser mengikuti posisi
+/// tombol dan tumpukan tetap `[Beranda]` atau `[Beranda, tab]`.
+///
+/// Navbar dibungkus [Hero] bertag tetap, jadi selama transisi antar-tab ia
+/// "terbang" dari posisi yang sama ke posisi yang sama (terlihat diam),
+/// sementara pil hijau berpindah halus ke tab tujuan.
 class BottomNavBar extends StatelessWidget {
   final int currentIndex;
-  final ValueChanged<int>? onTap;
 
-  const BottomNavBar({
-    super.key,
-    required this.currentIndex,
-    this.onTap,
-  });
+  /// Opsional: dipanggil saat pengguna kembali ke halaman ini setelah
+  /// membuka tab lain dari navbar ini. Dipakai Beranda untuk muat ulang.
+  final VoidCallback? onKembali;
+
+  /// Hanya untuk shuttle Hero: tab asal pil dan progres perpindahannya
+  /// (0 = pil di [_dari], 1 = pil di [currentIndex]).
+  final int? _dari;
+  final double _progres;
+
+  const BottomNavBar({super.key, required this.currentIndex, this.onKembali})
+    : _dari = null,
+      _progres = 1;
+
+  const BottomNavBar._terbang(this.currentIndex, this._dari, this._progres)
+    : onKembali = null;
 
   static const int klubIndex = 2;
   static const int statistikIndex = 3;
+
+  /// Tag Hero navbar; sama di semua halaman tab.
+  static const tagHero = 'navbar-bawah';
 
   static const _item = <(String, IconData)>[
     ('Beranda', Icons.home_outlined),
@@ -28,8 +44,6 @@ class BottomNavBar extends StatelessWidget {
     ('Statistik', Icons.bar_chart),
     ('Profil', Icons.person_outline),
   ];
-
-  static const _routes = ['/home', '/rak', '/klub', '/statistik', '/profile'];
 
   /// HP berbentuk "klasik" (rasio tinggi/lebar < 1.9, mis. iPhone SE 667/375)
   /// tidak punya garis home, jadi cukup 8. HP layar penuh (iPhone 14, S20)
@@ -43,16 +57,52 @@ class BottomNavBar extends StatelessWidget {
   void _handleTap(BuildContext context, int i) {
     if (i == currentIndex) return;
 
-    final pakaiRoute = onTap == null || i == klubIndex || i == statistikIndex;
-    if (pakaiRoute) {
-      Navigator.pushReplacementNamed(context, _routes[i]);
-    } else {
-      onTap!(i);
-    }
+    final selesai = NavigasiTab.buka(context, dari: currentIndex, ke: i);
+    final kembali = onKembali;
+    if (kembali != null) selesai.then((_) => kembali());
+  }
+
+  /// Shuttle Hero: navbar yang sama, pil berpindah dari tab asal ke tujuan
+  /// mengikuti animasi penerbangan (push maupun pop).
+  static Widget _shuttle(
+    BuildContext flightContext,
+    Animation<double> animation,
+    HeroFlightDirection arah,
+    BuildContext dariContext,
+    BuildContext keContext,
+  ) {
+    int indeks(BuildContext c) =>
+        c.findAncestorWidgetOfExactType<BottomNavBar>()?.currentIndex ?? 0;
+    final dari = indeks(dariContext);
+    final ke = indeks(keContext);
+
+    return Material(
+      type: MaterialType.transparency,
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, _) => BottomNavBar._terbang(
+          ke,
+          dari,
+          arah == HeroFlightDirection.push
+              ? animation.value
+              : 1 - animation.value,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    // Shuttle tidak perlu Hero lagi (sudah berada di dalam penerbangan).
+    if (_dari != null) return _isi(context);
+    return Hero(
+      tag: tagHero,
+      flightShuttleBuilder: _shuttle,
+      child: _isi(context),
+    );
+  }
+
+  Widget _isi(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.card,
@@ -85,12 +135,28 @@ class BottomNavBar extends StatelessWidget {
     );
   }
 
+  /// Seberapa "aktif" item ke-[i]: 1 aktif penuh, 0 tidak aktif. Di luar
+  /// penerbangan Hero nilainya selalu 0 atau 1.
+  double _kadarAktif(int i) {
+    final dari = _dari;
+    if (dari == null) return i == currentIndex ? 1 : 0;
+    var nilai = 0.0;
+    if (i == currentIndex) nilai += _progres;
+    if (i == dari) nilai += 1 - _progres;
+    return nilai.clamp(0.0, 1.0);
+  }
+
   Widget _buildItem(BuildContext context, int i) {
-    final aktif = i == currentIndex;
-    final warna = aktif ? AppColors.primary : AppColors.textSecondary;
+    final kadar = _kadarAktif(i);
+    final aktif = kadar >= 0.5;
+    final warna = Color.lerp(
+      AppColors.textSecondary,
+      AppColors.primary,
+      kadar,
+    )!;
 
     return InkWell(
-      onTap: () => _handleTap(context, i),
+      onTap: _dari == null ? () => _handleTap(context, i) : null,
       borderRadius: BorderRadius.circular(16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -101,7 +167,9 @@ class BottomNavBar extends StatelessWidget {
             width: 64,
             height: 34,
             decoration: BoxDecoration(
-              color: aktif ? AppColors.primarySoft : Colors.transparent,
+              color: AppColors.primarySoft.withValues(
+                alpha: AppColors.primarySoft.a * kadar,
+              ),
               borderRadius: BorderRadius.circular(17),
             ),
             child: Icon(_item[i].$2, size: 26, color: warna),
@@ -115,7 +183,13 @@ class BottomNavBar extends StatelessWidget {
               _item[i].$1,
               maxLines: 1,
               softWrap: false,
-              style: aktif ? AppText.navActive : AppText.navInactive,
+              style: _dari == null
+                  ? (aktif ? AppText.navActive : AppText.navInactive)
+                  : TextStyle.lerp(
+                      AppText.navInactive,
+                      AppText.navActive,
+                      kadar,
+                    ),
             ),
           ),
         ],
