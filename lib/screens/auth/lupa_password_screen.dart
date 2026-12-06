@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/auth_service.dart';
 import '../../theme/app_theme.dart';
+import 'verify_otp_screen.dart';
 
 /// Halaman Lupa kata sandi: kirim link verifikasi ke email pengguna.
 /// Dibuat dari fondasi & komponen yang sama dengan ChangePasswordScreen.
@@ -108,14 +109,16 @@ class _LupaPasswordScreenState extends State<LupaPasswordScreen> {
       _terkirim = false;
     });
     try {
-      await _auth.sendPasswordResetEmail(_emailCtrl.text.trim());
+      final email = _emailCtrl.text.trim();
+      await _auth.sendPasswordResetEmail(email);
       await _catatWaktuKirim();
-      if (mounted) {
-        setState(() {
-          _mengirim = false;
-          _terkirim = true;
-        });
-      }
+      if (!mounted) return;
+      setState(() => _mengirim = false);
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => VerifyOtpScreen(email: email),
+        ),
+      );
     } on ServiceException catch (e) {
       if (mounted) {
         setState(() {

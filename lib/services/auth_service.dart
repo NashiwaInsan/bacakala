@@ -175,7 +175,7 @@ class AuthService {
 
   static const resetRedirectUrl = 'bacakala://reset-password';
 
-  /// Kirim email verifikasi untuk atur ulang kata sandi.
+  /// Kirim email verifikasi (kode OTP) untuk atur ulang kata sandi.
   Future<void> sendPasswordResetEmail(String email) async {
     try {
       await _client.auth.resetPasswordForEmail(
@@ -190,6 +190,39 @@ class AuthService {
             : pesan,
       );
     } catch (e) {
+      throw ServiceException.from(e);
+    }
+  }
+
+  /// Verifikasi kode OTP 6 digit dari email reset kata sandi.
+  Future<void> verifyRecoveryOtp({
+    required String email,
+    required String token,
+  }) async {
+    try {
+      sedangRecovery = true;
+      await _client.auth.verifyOTP(
+        email: email,
+        token: token,
+        type: OtpType.recovery,
+      );
+    } on AuthException catch (e) {
+      sedangRecovery = false;
+      final kode = (e.code ?? '').toLowerCase();
+      final pesan = e.message.toLowerCase();
+      if (kode == 'otp_expired' ||
+          pesan.contains('expired') ||
+          pesan.contains('invalid')) {
+        throw const ServiceException('Kode OTP salah atau sudah kedaluwarsa');
+      }
+      final ramah = ServiceException.from(e).message;
+      throw ServiceException(
+        ramah == 'Gagal masuk, coba lagi'
+            ? 'Kode OTP tidak valid, coba lagi'
+            : ramah,
+      );
+    } catch (e) {
+      sedangRecovery = false;
       throw ServiceException.from(e);
     }
   }
