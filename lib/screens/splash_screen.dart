@@ -24,7 +24,7 @@ class _SplashScreenState extends State<SplashScreen> {
   Future<void> _cekSesi() async {
     // Jeda singkat agar logo sempat terlihat
     await Future.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
+    if (!mounted || AuthService.sedangRecovery) return;
 
     final adaSesi = _auth.currentSession != null;
     Navigator.of(context).pushReplacementNamed(adaSesi ? '/home' : '/login');

@@ -120,7 +120,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     Align(
                       alignment: Alignment.centerRight,
                       child: GestureDetector(
-                        onTap: () => _pesan('Segera hadir'),
+                        onTap: () =>
+                            Navigator.of(context).pushNamed('/lupa-password'),
                         child: Text('Lupa kata sandi?', style: AppText.link),
                       ),
                     ),
